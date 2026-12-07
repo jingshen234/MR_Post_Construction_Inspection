@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Post Inspection Field</title>
+<meta name="theme-color" content="#ff4f00">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Post Inspection">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE work: a field tool used one-handed on a pole line
+   IDEA the clipboard tally sheet a lineman fills: job on top, one card per pole, tick boxes for each comm
+   PICTURE the pole card itself: map/pole tag and a stack of attachment strips in position order; the editor is the pole drawn as position rows 1..N
+   COLOUR aluminium ground, black ink, safety orange for the action, green for tagged / saved
+   TYPE Geist 600 + Geist
+   LAYOUT one column; job header, pole list, a sticky add button; editor slides over as a sheet */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1e2023);--ink:light-dark(#111214,#f1f2f4);--mute:light-dark(#5b5f66,#a3a7ae);--line:light-dark(#cfd2d6,#33363b);--acc:#ff4f00;--accink:#fff;--ok:light-dark(#1f7a3e,#4cc47a);--chip:light-dark(#f3f4f6,#2a2d31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,16px,env(safe-area-inset-right,0px)) 120px max(4vw,16px,env(safe-area-inset-left,0px))}
+h1{font-size:30px;line-height:1.05;letter-spacing:-.02em;margin:4px 0 2px;font-weight:700;overflow-wrap:anywhere}
+h2{font-size:19px;margin:22px 0 8px}
+.sub{color:var(--mute);font-size:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:46px;padding:0 14px;font-weight:500}
+button:active{transform:translateY(1px)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--accink);font-weight:600}
+button.ghost{background:transparent}
+button.del{color:#d0342c;border-color:color-mix(in srgb,#d0342c 40%,var(--line))}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 12px;width:100%}
+label.f{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.job{display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer}
+.job b{font-size:17px;overflow-wrap:anywhere}
+.pole{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;cursor:pointer}
+.tag{font-weight:700;font-size:20px;line-height:1.1;white-space:nowrap;border-right:3px solid var(--acc);padding-right:12px;min-width:84px}
+.tag small{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.strip{display:flex;gap:8px;align-items:center;font-size:15px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.strip:last-child{border-bottom:0}
+.pos{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;flex:none}
+.nb{font-size:12px;font-weight:600;padding:2px 7px;border-radius:20px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc);white-space:nowrap}
+.ex{background:var(--chip);color:var(--mute)}
+.untag{color:#d0342c;font-size:13px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 13px;background:var(--chip)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.att{border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--bg)}
+.att .head{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:6px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prow{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.prow.on{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.pnum{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;border:2px solid var(--ink);font-weight:700}
+.prow.on .pnum{background:var(--ink);color:var(--bg)}
+.opts{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:8px}
+.sop{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:14px;padding:4px 16px;margin:14px 0}
+.sop summary{font-weight:600;font-size:17px;padding:10px 0;cursor:pointer}
+.sop ol{margin:0 0 12px;padding-left:22px}
+.sop li{margin:6px 0}
+.sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:5;padding-top:env(safe-area-inset-top,0px)}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:10px max(4vw,16px) calc(10px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 92%,transparent);border-top:1px solid var(--line);display:flex;gap:8px;justify-content:center;z-index:4}
+.foot button{flex:1;max-width:360px}
+.status{font-size:13px;color:var(--mute)}
+.status.ok{color:var(--ok)}
+.empty{text-align:center;color:var(--mute);padding:30px 10px;border:2px dashed var(--line);border-radius:14px}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.count{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;white-space:nowrap}
+</style>
+
+</head>
+<body>
+<div class="wrap" id="app">
+  <h1>Post Inspection</h1>
+  <div class="sub">Loading…</div>
+</div>
+
+<script>
+{
+const COMPANIES = ["Comcast","AT&T","Everstream","Metronet","Crown Castle","Zayo","Spectrum","MCI","Windstream","Lightbound","Verizon","Lumen"];
+const MAXPOS = 8;
+const app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+const mdy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s||""); return m ? `${+m[2]}/${+m[3]}/${m[1]}` : (s||""); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+let db = null, me = null, mode = "loading", jobs = [], poles = [], jobId = null, unsubJ = null, unsubP = null, draft = null, confirmDel = null, msg = "";
+
+// ---------- storage: each person's own jobs (private to them) when signed in, this device otherwise
+const LS = "postinsp_local_v2";
+const local = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {jobs:{}, poles:{}}; } catch(e){ return {jobs:{}, poles:{}}; } })();
+const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(local)); } catch(e){} };
+const base = () => "data/users/" + me;                      // collection of this person's jobs
+const polesPath = id => base() + "/" + id + "/poles";
+
+function listenJobs(){
+  if (mode === "local") { jobs = Object.entries(local.jobs).map(([id,d])=>({id,...d})); render(); return; }
+  if (unsubJ) return;
+  unsubJ = db.collection(base()).onSnapshot(s => { jobs = s.docs.map(d => ({id:d.id, ...d.data()})).filter(j=>j.proposal); render(); },
+                                           e => { msg = "Couldn't load jobs ("+e.code+")"; render(); });
+}
+function openJob(id){
+  jobId = id; poles = []; confirmDel = null;
+  if (unsubP) { unsubP(); unsubP = null; }
+  if (!id) { render(); return; }
+  if (mode === "local") { poles = Object.entries(local.poles[id]||{}).map(([pid,d])=>({id:pid,...d})); render(); return; }
+  unsubP = db.collection(polesPath(id)).onSnapshot(s => {
+    poles = s.docs.map(d => ({id:d.id, ...d.data()}));
+    msg = s.metadata && s.metadata.hasPendingWrites ? "Saving…" : "All saved";
+    render();
+  }, e => { msg = "Couldn't load poles ("+e.code+")"; render(); });
+  render();
+}
+async function putJob(id, data){
+  if (mode === "local") { local.jobs[id] = {...(local.jobs[id]||{}), ...data}; saveLocal(); listenJobs(); return; }
+  await db.doc(base() + "/" + id).set(data);
+}
+async function putPole(id, data){
+  if (mode === "local") { (local.poles[jobId] ||= {})[id] = data; saveLocal(); openJob(jobId); return; }
+  await db.doc(polesPath(jobId) + "/" + id).set(data);
+}
+async function dropPole(id){
+  if (mode === "local") { delete (local.poles[jobId]||{})[id]; saveLocal(); openJob(jobId); return; }
+  await db.doc(polesPath(jobId) + "/" + id).delete();
+}
+
+// ---------- views
+const job = () => jobs.find(j => j.id === jobId);
+const sorted = () => poles.slice().sort((a,b) => (a.order||0)-(b.order||0));
+const attCount = () => poles.reduce((n,p) => n + (p.att||[]).length, 0);
+
+const SOP = open => `<details class="sop" ${open?"open":""}><summary>How to use this page</summary><ol>
+  <li><b>Open the app on your phone/iPad.</b> It works with no signal. Jobs are saved on this device only, so export each job's CSV when it's done and before you delete the app or clear the browser.</li>
+  <li><b>New job</b> = one SPANS proposal. Enter the incoming proposal name, the 1410 number (leave NWTBD if there isn't one), the inspected date, and the date of existing comms attached. This can only be found via SPANS related proposals; use the latest date. Then pick whether the job is a New Build or an Overlash, and which comm is doing the work.</li>
+  <li>At each pole tap <b>+ Add pole</b>. Pick or type the map section, then type the pole number from the tag. No tag? Type what identifies it, e.g. <i>Pole West of 9</i> or <i>16 Span guy</i>.</li>
+  <li><b>Fill every position in one go.</b> The lowest comm on the pole is position 1; the rows are drawn like the pole, highest at the top. Tap the comm on each position that has one and leave empty positions blank. The working comm defaults to New Build (or Overlash on an overlash job), every other comm to Existing. Tap <i>Not tagged</i> only when the tag is missing.</li>
+  <li><b>Overlash:</b> the pole keeps the same attachments in the same positions. Mark the overlashed comm <i>Overlash</i>: it exports as Existing in its position, with its attachment date set to the inspected date.</li>
+  <li>Tap <b>Save + next pole</b>. The next pole starts with the same comms and positions, so usually you only type the pole number. Tap a saved pole card to fix or delete it.</li>
+  <li>Back at the office open the job, tap <b>Export CSV</b>, open the file and copy the rows into the official Post Inspection Excel. The columns are in the client's order.</li></ol></details>`;
+
+function render(){
+  if (draft) return renderEditor();
+  const j = job();
+  if (!j) return renderJobs();
+  const list = sorted();
+  app.innerHTML = `
+    <div class="bar"><button class="ghost" data-a="home">‹ Jobs</button><span class="status ${msg==="All saved"?"ok":""}">${esc(msg)}</span></div>
+    <h1>${esc(j.proposal)}</h1>
+    <div class="sub">1410 # ${esc(j.nwt||"NWTBD")} · inspected ${esc(mdy(j.inspected))} · existing attached ${esc(mdy(j.existing)||"—")} · ${esc((j.work||"New Build").toLowerCase())} ${esc(j.nbco||"—")}</div>
+    <div class="bar"><span class="count">${list.length} poles · ${attCount()} attachments</span>
+      <button data-a="editjob">Job details</button><button data-a="export">Export CSV</button></div>
+    ${csvBox ? `<div class="card"><b>CSV</b> <button data-a="copycsv">Copy CSV</button> <button class="ghost" data-a="closecsv">Hide</button>
+      <textarea readonly style="width:100%;height:160px;margin-top:8px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);color:var(--ink)">${esc(csvBox)}</textarea></div>` : ""}
+    ${list.length ? list.map(poleCard).join("") : `<div class="empty">No poles yet. Tap <b>+ Add pole</b> at the first pole and work down the line.</div>`}
+    <div class="foot"><button class="pri" data-a="addpole">+ Add pole</button></div>`;
+}
+function poleCard(p){
+  const att = (p.att||[]).slice().sort((a,b)=>b.pos-a.pos);      // drawn like the pole: highest on top
+  return `<div class="card pole" data-a="editpole" data-id="${esc(p.id)}">
+    <div class="tag">${esc(p.pole||"?")}<small>${esc(p.map||"")}</small></div>
+    <div>${att.length ? att.map(a=>`<div class="strip"><span class="pos">${esc(a.pos)}</span><span>${esc(a.company)}</span>
+      <span class="nb ${a.type==="Existing"?"ex":""}">${esc(a.type)}</span>${a.tagged===false?'<span class="untag">Not tagged</span>':""}</div>`).join("")
+      : '<span class="sub">No attachments</span>'}</div></div>`;
+}
+function renderJobs(){
+  const open = jobs.filter(j=>!j.archived).sort((a,b)=>String(b.inspected||"").localeCompare(String(a.inspected||"")));
+  app.innerHTML = `
+    <h1>Post Inspection</h1>
+    <div class="sub">Saved on this device as you go. Works offline. Export each job's CSV when it's done.</div>
+    ${msg?`<div class="sub">${esc(msg)}</div>`:""}
+    ${SOP(!open.length)}
+    <h2>Jobs</h2>
+    ${open.length ? open.map(j=>`<div class="card job" data-a="open" data-id="${esc(j.id)}"><div><b>${esc(j.proposal)}</b>
+      <div class="sub">${esc(mdy(j.inspected))} · 1410 # ${esc(j.nwt||"NWTBD")}</div></div><span class="sub">›</span></div>`).join("")
+      : `<div class="empty">No jobs yet. Start one with the proposal name from SPANS.</div>`}
+    <div class="foot"><button class="pri" data-a="newjob">+ New job</button></div>`;
+}
+function renderEditor(){
+  const d = draft;
+  if (d.kind === "job") {
+    app.innerHTML = `<div class="sheet"><div class="wrap">
+      <div class="bar"><button class="ghost" data-a="cancel">Cancel</button></div>
+      <h1>${d.id ? "Job details" : "New job"}</h1>
+      <label class="f" for="j-prop">Incoming proposal name</label><input id="j-prop" value="${esc(d.proposal)}" placeholder="CC26-JB0002205849-NB-01-AES" autocapitalize="characters">
+      <label class="f" for="j-nwt">1410 number</label><input id="j-nwt" value="${esc(d.nwt)}">
+      <div class="row2"><div><label class="f" for="j-insp">Inspected date</label><input id="j-insp" type="date" value="${esc(d.inspected)}"></div>
+      <div><label class="f" for="j-ex">Existing comms attached</label><input id="j-ex" type="date" value="${esc(d.existing)}"></div></div>
+      <label class="f">Work on this job</label>
+      <div class="seg">${["New Build","Overlash"].map(w=>`<button data-a="work" data-v="${w}" aria-pressed="${(d.work||"New Build")===w}">${w}</button>`).join("")}</div>
+      <label class="f">Comm doing the work</label>
+      <div class="chips">${COMPANIES.map(c=>`<button data-a="nbco" data-v="${esc(c)}" aria-pressed="${d.nbco===c}">${esc(c)}</button>`).join("")}</div>
+      <div class="sub" style="margin-top:8px">New Build and Overlash rows get the inspected date as attachment date; Existing rows get the existing date.</div>
+      ${d.err?`<p class="untag">${esc(d.err)}</p>`:""}
+      <div class="foot"><button class="pri" data-a="savejob">Save job</button></div></div></div>`;
+    return;
+  }
+  const maps = [...new Set(poles.map(p=>p.map).filter(Boolean))];
+  const n = Math.max(d.npos, ...d.slots.map((s,i)=>s.company?i+1:0));
+  app.innerHTML = `<div class="sheet"><div class="wrap">
+    <div class="bar"><button class="ghost" data-a="cancel">Cancel</button>${d.id?(confirmDel===d.id
+      ?`<span class="confirm">Delete this pole? <button class="del" data-a="delyes">Delete</button><button data-a="delno">Keep</button></span>`
+      :`<button class="del" data-a="delask">Delete pole</button>`):""}</div>
+    <h1>${d.id ? "Edit pole" : "Add pole"}</h1>
+    <div class="row2">
+      <div><label class="f" for="p-map">Map section</label><input id="p-map" value="${esc(d.map)}" placeholder="M03-N" autocapitalize="characters"></div>
+      <div><label class="f" for="p-pole">Pole number</label><input id="p-pole" value="${esc(d.pole)}" placeholder="16"></div></div>
+    ${maps.length>1?`<div class="chips" style="margin-top:8px">${maps.map(m=>`<button data-a="pickmap" data-v="${esc(m)}" aria-pressed="${m===d.map}">${esc(m)}</button>`).join("")}</div>`:""}
+    <h2>Comms by position <span class="count">1 = lowest</span></h2>
+    ${n<MAXPOS?`<button data-a="morepos" style="width:100%;margin-bottom:6px">+ Position ${n+1} (above)</button>`:""}
+    ${d.slots.slice(0,n).map((s,i)=>slotRow(s,i)).reverse().join("")}
+    ${d.err?`<p class="untag">${esc(d.err)}</p>`:""}
+    <div class="foot"><button class="pri" data-a="savenext">Save + next pole</button><button data-a="savepole">Save &amp; close</button></div></div></div>`;
+}
+function slotRow(s,i){
+  const other = s.company && !COMPANIES.includes(s.company);
+  return `<div class="prow ${s.company?"on":""}"><span class="pnum">${i+1}</span><div>
+    ${s.company && !s.otherOpen ? `<div class="chips"><button data-a="co" data-i="${i}" data-v="${esc(s.company)}" aria-pressed="true">${esc(s.company)} ✕</button></div>`
+    : `<div class="chips">${COMPANIES.map(c=>`<button data-a="co" data-i="${i}" data-v="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join("")}
+      <button data-a="co-other" data-i="${i}" aria-pressed="${!!s.otherOpen}">Other</button></div>`}
+    ${s.otherOpen?`<input id="o-${i}" data-i="${i}" class="otherin" value="${esc(other?s.company:"")}" placeholder="Company name" style="margin-top:8px"><button data-a="otherok" data-i="${i}" style="margin-top:6px">Use this name</button>`:""}
+    ${s.company?`<div class="opts"><div class="seg">${["New Build","Existing","Overlash"].map(t=>`<button data-a="ty" data-i="${i}" data-v="${t}" aria-pressed="${s.type===t}">${t}</button>`).join("")}</div>
+      <div class="seg"><button data-a="tg" data-i="${i}" data-v="1" aria-pressed="${s.tagged!==false}">Tagged</button><button data-a="tg" data-i="${i}" data-v="0" aria-pressed="${s.tagged===false}">Not tagged</button></div></div>`:""}
+  </div></div>`;
+}
+
+// ---------- actions
+const emptySlots = () => Array.from({length:MAXPOS}, () => ({company:"", type:"Existing", tagged:true}));
+const readDraftInputs = () => {
+  if (!draft) return;
+  const v = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
+  if (draft.kind === "job") {
+    draft.proposal = (v("j-prop") ?? draft.proposal).trim(); draft.nwt = (v("j-nwt") ?? draft.nwt).trim();
+    draft.inspected = v("j-insp") ?? draft.inspected; draft.existing = v("j-ex") ?? draft.existing;
+  } else {
+    draft.map = (v("p-map") ?? draft.map).trim().toUpperCase(); draft.pole = (v("p-pole") ?? draft.pole);
+    document.querySelectorAll(".otherin").forEach(el => { const s = draft.slots[+el.dataset.i]; if (s && el.value.trim()) s.company = el.value.trim(); });
+  }
+};
+const workType = c => { const j = job(); return j && j.nbco === c ? (j.work === "Overlash" ? "Overlash" : "New Build") : "Existing"; };
+const nextOrder = () => poles.reduce((m,p)=>Math.max(m,p.order||0),0)+1;
+const lastPole = () => sorted().slice(-1)[0];
+function toDraft(p, keepId){
+  const slots = emptySlots();
+  (p ? p.att||[] : []).forEach(a => { if (a.pos>=1 && a.pos<=MAXPOS) slots[a.pos-1] = {company:a.company, type:a.type, tagged:a.tagged!==false}; });
+  const used = slots.reduce((m,s,i)=>s.company?i+1:m,0);
+  return {kind:"pole", id: keepId && p ? p.id : null, map: p ? p.map : "", pole: keepId && p ? p.pole : "",
+          order: keepId && p ? p.order : 0, slots, npos: Math.max(used + (keepId ? 0 : 0), used ? used : 3)};
+}
+async function savePole(andNext){
+  readDraftInputs();
+  const d = draft;
+  if (!d.map || !String(d.pole).trim()) { d.err = "Map section and pole number are needed."; return render(); }
+  const att = d.slots.map((s,i)=>({company:s.company, type:s.type, pos:i+1, tagged:s.tagged!==false})).filter(a=>a.company);
+  const id = d.id || uid();
+  const data = {map:d.map, pole:String(d.pole).trim(), att, order:d.order || nextOrder(), updated:Date.now()};
+  draft = null; confirmDel = null; msg = "Saving…"; render();
+  try { await putPole(id, data); }
+  catch(e){ msg = "Not saved ("+(e.code||"error")+") — try again"; draft = {...d, err: msg}; return render(); }
+  if (andNext) { draft = toDraft(data, false); render(); focusPole(); }
+}
+const focusPole = () => setTimeout(()=>{ const el = document.getElementById("p-pole"); if (el) el.focus(); }, 30);
+function csv(){
+  const j = job(); const head = ["Incoming Proposal Name","1410 Number","Map Section","Pole Number","Attachment","Attachment Type","Position","Tagged","Attachment Date","Inspected Date"];
+  const q = s => /[",\n]/.test(String(s)) ? '"'+String(s).replace(/"/g,'""')+'"' : String(s);
+  const rows = [];
+  sorted().forEach(p => (p.att||[]).slice().sort((a,b)=>a.pos-b.pos).forEach(a => rows.push([rows.length?"":j.proposal, rows.length?"":(j.nwt||"NWTBD"), p.map, p.pole, a.company, a.type==="Overlash" ? "Existing" : a.type, a.pos,
+    a.tagged===false?"No":"Yes", mdy(a.type==="Existing" ? (j.existing||"") : j.inspected), mdy(j.inspected)])));
+  return [head, ...rows].map(r=>r.map(q).join(",")).join("\r\n");
+}
+let csvBox = null;                                   // last resort: show the CSV to copy
+async function exportCsv(){
+  const j = job(), text = csv(), name = "post_inspection_" + j.proposal.replace(/[^\w.-]+/g,"_") + ".csv";
+  const blob = new Blob(["\ufeff" + text], {type:"text/csv"});
+  csvBox = null;
+  try {                                               // 1. inside claude.ai
+    const dl = await window.claude?.use?.("downloads");
+    if (dl) { await dl.save({filename:name, data:blob}); msg = "CSV saved"; return render(); }
+  } catch(e){ if (e && e.code === "declined") { msg = "Export cancelled"; return render(); } }
+  try {                                               // 2. phone / iPad share sheet (Save to Files, email, Teams…)
+    const file = new File([blob], name, {type:"text/csv"});
+    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file], title:name}); msg = "CSV shared"; return render(); }
+  } catch(e){ if (e && e.name === "AbortError") { msg = "Export cancelled"; return render(); } }
+  try {                                               // 3. ordinary browser download
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    msg = "CSV downloaded (check Downloads). If nothing saved, use Copy CSV below.";
+  } catch(e){ msg = "Couldn't save a file here - copy the CSV below."; }
+  csvBox = text;                                       // always offer the text too
+  render();
+}
+async function copyCsv(){
+  try { await navigator.clipboard.writeText(csvBox || csv()); msg = "CSV copied - paste it into Excel"; }
+  catch(e){ msg = "Select the text in the box and copy it"; }
+  render();
+}
+
+app.addEventListener("input", e => { if (e.target.matches("input")) readDraftInputs(); });
+app.addEventListener("click", async e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const a = b.dataset.a, i = +b.dataset.i, v = b.dataset.v;
+  readDraftInputs();
+  if (a === "home") { csvBox = null; location.hash = ""; openJob(null); }
+  else if (a === "open") { location.hash = "job-" + b.dataset.id; openJob(b.dataset.id); }
+  else if (a === "newjob") { draft = {kind:"job", id:null, proposal:"", nwt:"NWTBD", inspected:today(), existing:"", nbco:"", work:"New Build"}; render(); }
+  else if (a === "editjob") { const j = job(); draft = {kind:"job", ...j}; render(); }
+  else if (a === "work") { draft.work = v; render(); }
+  else if (a === "nbco") { draft.nbco = draft.nbco === v ? "" : v; render(); }
+  else if (a === "savejob") {
+    if (!draft.proposal) { draft.err = "Proposal name is needed."; return render(); }
+    const id = draft.id || uid(), data = {proposal:draft.proposal, nwt:draft.nwt||"NWTBD", inspected:draft.inspected||today(), existing:draft.existing||"", nbco:draft.nbco||"", work:draft.work||"New Build", archived:false};
+    draft = null; try { await putJob(id, data); location.hash = "job-"+id; openJob(id); } catch(err){ msg = "Job not saved ("+(err.code||"error")+")"; render(); }
+  }
+  else if (a === "cancel") { draft = null; confirmDel = null; render(); }
+  else if (a === "addpole") { draft = toDraft(lastPole(), false); render(); focusPole(); }
+  else if (a === "editpole") { draft = toDraft(poles.find(x=>x.id===b.dataset.id), true); render(); }
+  else if (a === "savepole") savePole(false);
+  else if (a === "savenext") savePole(true);
+  else if (a === "delask") { confirmDel = draft.id; render(); }
+  else if (a === "delno") { confirmDel = null; render(); }
+  else if (a === "delyes") { const id = draft.id; draft = null; confirmDel = null; try { await dropPole(id); } catch(err){ msg = "Not deleted ("+(err.code||"error")+")"; } render(); }
+  else if (a === "pickmap") { draft.map = v; render(); }
+  else if (a === "morepos") { draft.npos = Math.min(MAXPOS, Math.max(draft.npos, draft.slots.reduce((m,s,k)=>s.company?k+1:m,0)) + 1); render(); }
+  else if (a === "co") {
+    const s = draft.slots[i];
+    if (s.company === v) { s.company = ""; }                                     // tap again to clear
+    else { s.company = v; s.otherOpen = false; s.type = workType(v); s.tagged = true; }
+    render();
+  }
+  else if (a === "co-other") { const s = draft.slots[i]; s.otherOpen = true; if (COMPANIES.includes(s.company)) s.company = ""; s.type = "Existing"; render(); setTimeout(()=>document.getElementById("o-"+i)?.focus(),30); }
+  else if (a === "otherok") { const s = draft.slots[i]; if (s.company) { s.otherOpen = false; s.type = workType(s.company); } render(); }
+  else if (a === "ty") { draft.slots[i].type = v; render(); }
+  else if (a === "tg") { draft.slots[i].tagged = v === "1"; render(); }
+  else if (a === "export") exportCsv();
+  else if (a === "copycsv") copyCsv();
+  else if (a === "closecsv") { csvBox = null; render(); }
+});
+
+// ---------- start
+const fromHash = () => { const m = /^#job-([\w]+)$/.exec(location.hash); return m ? m[1] : null; };
+window.addEventListener("hashchange", () => { if (!draft) openJob(fromHash()); });
+const goLocal = () => { mode = "local"; listenJobs(); openJob(fromHash()); };
+goLocal();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});      // keeps the app working with no signal
+}
+render();
+}
+</script>
+
+</body></html>
